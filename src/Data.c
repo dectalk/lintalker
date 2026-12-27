@@ -3826,13 +3826,13 @@ const short	Phon_to_Phon[] =
 
 const char	AndPhonStr[] =		{5, _Word_, _Stress2_, _AE_, _n_, _d_};	 	// "AND" = "_2AEnd" in phonemic opcode form (Pascal-style)
 //char	PowerStr[] =		{"\p1E11"};
-char	PowerStr[] =		{"1E11"};
+char	PowerStr[] =		{"\x04" "1E11"};	/* a Pascal string: its length, then "1E11" */
 const char	CommaPhonStr[] =	{1, _Comma_};
 
 const char	ControlPhonStr[] =	{11, _Word_, _k_, _Stress2_, _AH_, _n_, _t_, _r_, _Stress1_, _OW_, _l_, _SIL_};	 	// raw phoneme opcodes for the word "CONTROL "
 const char	NonASCIIPhonStr[] =	{10, _Word_, _n_, _AA_, _n_, _Stress1_, _AE_, _s_, _k_, _Stress2_, _IY_};				// raw phoneme opcodes for the word "NON-ASCII"
 const char	SilencePhonStr[] =	{2, _Word_, _SIL_};
-char	OSTypeStr[] =		{"'XXXX'"};
+char	OSTypeStr[] =		{"\x06" "'XXXX'"};	/* a Pascal string, as PowerStr */
 
 const char	DollarPhonStr[] =	{7, _Word_, _d_, _Stress1_, _AA_, _l_, _ER_, _z_};
 const char	CentPhonStr[] =		{7, _Word_, _s_, _Stress1_, _EH_, _n_, _t_, _s_};

@@ -1749,7 +1749,7 @@ short SearchAllDicts ( voiceVarPtr vv, unsigned char *text, FETokenPtr tok, Dict
 		{
 		AppendTwoDigitPhonemes(vv, tok, '0', hundreds);			/* how many hundreds?	*/
 
-		(void) SearchAllDicts(vv, (unsigned char*)"\p100", tok, vv->Symbols, true); 	/* lookup digits in symbols dictionary	*/
+		(void) SearchAllDicts(vv, (unsigned char*)"\x03" "100", tok, vv->Symbols, true); 	/* lookup digits in symbols dictionary	*/
 		(void) ConcatPhonStr(tok->phonHold, tok->phonStr);		/* append the phonemes to the token	*/
 		}
 
@@ -1796,7 +1796,7 @@ short SearchAllDicts ( voiceVarPtr vv, unsigned char *text, FETokenPtr tok, Dict
 				}
 			else
 				{
-				(void) SearchAllDicts(vv, (unsigned char*)"\p100", tok, vv->Symbols, true); 	/* lookup digits in symbols dictionary	*/
+				(void) SearchAllDicts(vv, (unsigned char*)"\x03" "100", tok, vv->Symbols, true); 	/* lookup digits in symbols dictionary	*/
 				(void) ConcatPhonStr(tok->phonHold, tok->phonStr);				/* append the phonemes to the token	*/
 				}
 			break;
@@ -2098,7 +2098,7 @@ short SearchAllDicts ( voiceVarPtr vv, unsigned char *text, FETokenPtr tok, Dict
 				if (prev_Tok->addFlags & kAddDollar)
 					{
 					cur_Tok->tokStr[0] = 0;								/* erase prior string value	*/
-					(void) ConcatStr(cur_Tok->tokStr, (unsigned char*)"\pANDD");		/* stuff with the word "AND"	*/
+					(void) ConcatStr(cur_Tok->tokStr, (unsigned char*)"\x04" "ANDD");		/* stuff with the word "AND"	*/
 					cur_Tok->tokType = kNumericTok;
 					cur_Tok->tokAttr = kLetter;
 					cur_Tok->addFlags |= kAddCent;
@@ -2106,7 +2106,7 @@ short SearchAllDicts ( voiceVarPtr vv, unsigned char *text, FETokenPtr tok, Dict
 				else
 					{
 					cur_Tok->tokStr[0] = 0;								/* erase prior string value	*/
-					(void) ConcatStr(cur_Tok->tokStr, (unsigned char*)"\pPOINT");		/* stuff with the word "POINT"	*/
+					(void) ConcatStr(cur_Tok->tokStr, (unsigned char*)"\x05" "POINT");		/* stuff with the word "POINT"	*/
 					cur_Tok->tokType = kDecimalTok;
 					cur_Tok->tokAttr = kLetter;
 					}
@@ -2512,7 +2512,7 @@ void	LogError ( voiceVarPtr vv, OSErr err)	/* will update internal error info & 
 	if (!StuffText(buf, roomLeft, hexStr))
 		return false;
 
-	if (!StuffText(buf, roomLeft, (unsigned char*)"\p "))
+	if (!StuffText(buf, roomLeft, (unsigned char*)"\x01" " "))
 		{
 		return false;
 		}
@@ -2524,7 +2524,7 @@ void	LogError ( voiceVarPtr vv, OSErr err)	/* will update internal error info & 
 	unsigned char	hexStr[32];
 	short err = false;
 
-	if (!StuffText(buf, roomLeft, (unsigned char*)"\p<<cmnt "))
+	if (!StuffText(buf, roomLeft, (unsigned char*)"\x07" "<<cmnt "))
 		return false;
 
 	NumToHex(num, hexStr);
@@ -2532,10 +2532,10 @@ void	LogError ( voiceVarPtr vv, OSErr err)	/* will update internal error info & 
 	if (!StuffText(buf, roomLeft, hexStr))
 		return false;
 
-	if (!StuffText(buf, roomLeft, (unsigned char*)"\p "))
+	if (!StuffText(buf, roomLeft, (unsigned char*)"\x01" " "))
 		return false;
 
-	if (!StuffText(buf, roomLeft, (unsigned char*)"\p>> "))
+	if (!StuffText(buf, roomLeft, (unsigned char*)"\x03" ">> "))
 		return false;
 
 	return true;
@@ -2599,10 +2599,10 @@ void	LogError ( voiceVarPtr vv, OSErr err)	/* will update internal error info & 
 				{
 				if ( vv->opTok->phrasingBND != kBND_Sep6 )
 					{
-					if (!StuffText(&phonPtr, &roomLeft, "\p%"))			/* Insert SILENCE	*/
+					if (!StuffText(&phonPtr, &roomLeft, "\x01" "%"))			/* Insert SILENCE	*/
 						err = bufTooSmall;
 					}
-				if (!StuffText(&phonPtr, &roomLeft, "\p @"))			/* special BOUNDRY	*/
+				if (!StuffText(&phonPtr, &roomLeft, "\x02" " @"))			/* special BOUNDRY	*/
 					err = bufTooSmall;
 
 				if (roomLeft)
@@ -2610,7 +2610,7 @@ void	LogError ( voiceVarPtr vv, OSErr err)	/* will update internal error info & 
 					*phonPtr++ = (Byte) ((vv->opTok->phrasingBND - kBND_Sep1) + '0' + 1);
 					roomLeft--;
 					}
-				if (!StuffText(&phonPtr, &roomLeft, "\p "))				/* space	*/
+				if (!StuffText(&phonPtr, &roomLeft, "\x01" " "))				/* space	*/
 					err = bufTooSmall;
 
 				}
@@ -2629,7 +2629,7 @@ void	LogError ( voiceVarPtr vv, OSErr err)	/* will update internal error info & 
 			/*------------------------------*/
 			/* Output DELIMITER string		*/
 			/*------------------------------*/
-			if (!StuffText(&phonPtr, &roomLeft, (unsigned char*)"\p[["))	/* regenerate a valid embedded command	*/
+			if (!StuffText(&phonPtr, &roomLeft, (unsigned char*)"\x02" "[["))	/* regenerate a valid embedded command	*/
 				err = bufTooSmall;
 				
 			/*------------------------------*/
@@ -2664,14 +2664,14 @@ void	LogError ( voiceVarPtr vv, OSErr err)	/* will update internal error info & 
 				{
 				if ((Fixed) embedData < 0)
 					{
-					if (!StuffText(&phonPtr, &roomLeft, (unsigned char*)"\p-"))
+					if (!StuffText(&phonPtr, &roomLeft, (unsigned char*)"\x01" "-"))
 						err = bufTooSmall;
 
 					embedData = -embedData; 					/* convert back to positive	*/
 					}
 				else
 					{
-					if (!StuffText(&phonPtr, &roomLeft, (unsigned char*)"\p+"))
+					if (!StuffText(&phonPtr, &roomLeft, (unsigned char*)"\x01" "+"))
 						err = bufTooSmall;
 					}
 				}
@@ -2685,7 +2685,7 @@ void	LogError ( voiceVarPtr vv, OSErr err)	/* will update internal error info & 
 			/*------------------------------*/
 			/* Output DELIMITER string		*/
 			/*------------------------------*/
-			if (!StuffText(&phonPtr, &roomLeft, (unsigned char*)"\p]] "))
+			if (!StuffText(&phonPtr, &roomLeft, (unsigned char*)"\x03" "]] "))
 				err = bufTooSmall;
 			}
 		else

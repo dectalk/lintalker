@@ -34,7 +34,7 @@ void	synth_FillNextSampBuffer (voiceVarPtr vv);
 #if 0
 void	SavePCM (voiceVarPtr vv)
 {
-	unsigned char *fName = "\ptalk.wave";
+	unsigned char *fName = "\x09" "talk.wave";
 	short			fID;
 	long			len;
 	OSErr			rslt;
