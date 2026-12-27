@@ -3857,7 +3857,8 @@ short	Collect_FE_Tokens ( voiceVarPtr vv )
 	
 				cur_Phon = (short) (*tokStr++);					/* here's the next command opcode (extend from byte to BECommand)	*/
 				cur_PhonType = vv->phonTypeTbl[cur_Phon];
-				cur_PhonFlags = vv->phonFlags2[cur_Phon];
+				/* PhonFlags2 has the phonemes only; a control's flags are not used	*/
+				cur_PhonFlags = (cur_PhonType & kControlType) ? 0 : vv->phonFlags2[cur_Phon];
 				
 				if (cur_PhonType & kControlType)
 					/*--------------------------*/
@@ -4305,6 +4306,40 @@ void	Init_Rate_Params (voiceVarPtr vv)
 
 	if (vv->speech_Rate < kMinRate)
 		vv->speech_Rate = kMinRate;
+	if (vv->speech_Rate > kMaxRate)
+		vv->speech_Rate = kMaxRate;
+
+	/*----------------------------------------------*/
+	/* The speed split.  Up to kRateCeiling the		*/
+	/* engine times the speech itself.  Past it the	*/
+	/* durations, pauses and pitch are made for		*/
+	/* kRateCeiling, where the intonation is still	*/
+	/* whole, and FillSampBuf reads the frames		*/
+	/* faster (Say.c), SoftVoice's way.				*/
+	/*----------------------------------------------*/
+	/* Below kRateFloor the engine's own timing	*/
+	/* slows the pauses and hardly the words, and	*/
+	/* goes no slower than about 73 at 40.  There	*/
+	/* the speech is made for kRateFloor and		*/
+	/* FillSampBuf reads it slower, so that 20 is 20	*/
+	/* and the rates in between come down evenly to	*/
+	/* where kRateFloor speaks.						*/
+	vv->rate_Asked = vv->speech_Rate;
+	if (vv->speech_Rate > kRateCeiling)
+		{
+		vv->rs_q = ((long) vv->speech_Rate << 16) / kRateCeiling;
+		vv->speech_Rate = kRateCeiling;
+		}
+	else if (vv->speech_Rate < kRateFloor)
+		{
+		long	real = ((kMinRate << 16) + ((long) (vv->speech_Rate - kMinRate) << 16)
+		               * (kRateFloorReal - kMinRate) / (kRateFloor - kMinRate));
+
+		vv->rs_q = real / kRateFloorReal;		/* under 1: the frames go slower	*/
+		vv->speech_Rate = kRateFloor;
+		}
+	else
+		vv->rs_q = 1L << 16;
 	
 	/*----------------------------------------------*/
 	/* Set 'rate_Ratio':							*/

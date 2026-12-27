@@ -867,12 +867,23 @@ static void AccumulateSamples (shellVarPtr svv, WAVEHDR *wh)
 /* WriteWavFile – write accumulated PCM as a standard RIFF/WAV file    */
 /* ------------------------------------------------------------------ */
 
+/*
+ * The synthesiser makes 56 samples a frame, 11 kHz, and writes each one twice: first
+ * the point halfway from the one before, then itself (Say.c, "11khz -> 22khz linear
+ * interpolation").  So the odd samples of the buffer are the voice as it was made, and
+ * the even ones add nothing to it.  Unless gWav22k is set (-22k), the file is those,
+ * at 11025 Hz.
+ */
+short gWav22k = 0;
+
 short WriteWavFile (shellVarPtr svv, const char *filename)
 {
 	FILE    *fp;
-	uint32_t dataBytes, riffSize, fmtSize;
+	uint32_t dataBytes, riffSize, fmtSize, rate;
 	uint16_t u16;
 	uint32_t u32;
+	long     n, i;
+	short   *pcm;
 
 	if (!svv->outputBuf || svv->outputLen <= 0)
 		{
@@ -887,7 +898,27 @@ short WriteWavFile (shellVarPtr svv, const char *filename)
 		return 1;
 		}
 
-	dataBytes = (uint32_t)(svv->outputLen * sizeof (short));
+	if (gWav22k)
+		{
+		pcm  = svv->outputBuf;
+		n    = svv->outputLen;
+		rate = 22050;
+		}
+	else
+		{
+		n   = svv->outputLen / 2;
+		pcm = (short *) malloc ((size_t)(n > 0 ? n : 1) * sizeof (short));
+		if (!pcm)
+			{
+			fclose (fp);
+			return 1;
+			}
+		for (i = 0; i < n; i++)
+			pcm[i] = svv->outputBuf[2 * i + 1];
+		rate = 11025;
+		}
+
+	dataBytes = (uint32_t)(n * sizeof (short));
 	fmtSize   = 16;						/* PCM fmt chunk is always 16 bytes */
 	riffSize  = 4 + 8 + fmtSize + 8 + dataBytes;
 
@@ -902,15 +933,17 @@ short WriteWavFile (shellVarPtr svv, const char *filename)
 
 	u16 = 1;        fwrite (&u16, 2, 1, fp);	/* PCM format */
 	u16 = 1;        fwrite (&u16, 2, 1, fp);	/* mono */
-	u32 = 22050;    fwrite (&u32, 4, 1, fp);	/* sample rate */
-	u32 = 22050*2;  fwrite (&u32, 4, 1, fp);	/* byte rate */
+	u32 = rate;     fwrite (&u32, 4, 1, fp);	/* sample rate */
+	u32 = rate*2;   fwrite (&u32, 4, 1, fp);	/* byte rate */
 	u16 = 2;        fwrite (&u16, 2, 1, fp);	/* block align */
 	u16 = 16;       fwrite (&u16, 2, 1, fp);	/* bits per sample */
 
 	/* data chunk */
 	fwrite ("data", 1, 4, fp);
 	u32 = dataBytes; fwrite (&u32, 4, 1, fp);
-	fwrite (svv->outputBuf, sizeof (short), (size_t)svv->outputLen, fp);
+	fwrite (pcm, sizeof (short), (size_t)n, fp);
+	if (pcm != svv->outputBuf)
+		free (pcm);
 
 	fclose (fp);
 	return 0;

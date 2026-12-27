@@ -524,7 +524,11 @@ typedef short phons;
 #define kNormal_Speech_Rate 180		/* 180 wpm	*/
 
 
-#define kMinRate 40
+#define kMinRate 20
+#define kRateFloor 120		/* the speed split: the engine's own timing goes down to this...	*/
+#define kRateFloorReal 143	/* ...where it speaks this fast, for it slows its pauses more		*/
+#define kRateCeiling 200	/* and up to this															*/
+#define kMaxRate 960
 
 #define kFormantSynth	0
 //#define kConcatSynth	1
@@ -1166,6 +1170,8 @@ struct voiceVar
 	short		is_Compound_Noun;
 	
 	short		speech_Rate;
+	short		rate_Asked;				/* the rate asked for, which speech_Rate stops at kRateCeiling	*/
+	long		rs_q;					/* how many frames the engine makes a 5 ms, 16.16 (the speed split)	*/
 	long		rate_Ratio;				/* fixed	*/
 	long		rate_Ratio_LowGain;		/* fixed	*/
 

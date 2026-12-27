@@ -9,8 +9,10 @@
  *   -o FILE     output WAV file (default: output.wav)
  *   -l          list available voices and exit
  *
- * The program synthesises speech synchronously and writes a 22 050 Hz,
- * mono, 16-bit PCM WAV file.  English.lex must be in the current directory.
+ * The program synthesises speech synchronously and writes a mono, 16-bit
+ * PCM WAV file at 11 025 Hz, the rate the synthesiser makes it at, or with
+ * -22k at 22 050 Hz with each sample doubled as the Mac's sound output had it.
+ * English.lex must be in the current directory.
  */
 
 #include <stdio.h>
@@ -49,6 +51,7 @@ extern long  _UseVoice        (shellVarPtr svv, short index);
 extern long  _LoadVoicePack   (shellVarPtr svv, const char *dir);
 extern long  _SpeakBuffer     (shellVarPtr svv, Ptr textBuf, long byteLen, long controlFlags);
 extern short WriteWavFile     (shellVarPtr svv, const char *filename);
+extern short gWav22k;                  /* -22k: the 22 050 Hz file, each sample twice */
 
 
 /* ------------------------------------------------------------------ */
@@ -86,6 +89,7 @@ static const char *voiceNames[] =
 int main (int argc, char *argv[])
 {
 	int         voiceIdx   = 0;
+	int         rate       = 0;        /* -r WPM: the speaking rate, 0 for the voice's own */
 	const char *outFile    = "output.wav";
 	const char *text       = NULL;
 	const char *voicePackDir = NULL;   /* -vp DIR: load a voice pack instead */
@@ -129,6 +133,14 @@ int main (int argc, char *argv[])
 			{
 			voicePackDir = argv[++i];
 			}
+		else if (strcmp (argv[i], "-r") == 0 && i + 1 < argc)
+			{
+			rate = atoi (argv[++i]);
+			}
+		else if (strcmp (argv[i], "-22k") == 0)
+			{
+			gWav22k = 1;
+			}
 		else if (strcmp (argv[i], "-o") == 0 && i + 1 < argc)
 			{
 			outFile = argv[++i];
@@ -141,7 +153,7 @@ int main (int argc, char *argv[])
 			{
 			fprintf (stderr, "Unknown option: %s\n", argv[i]);
 			fprintf (stderr,
-			         "Usage: wintalker [-v N] [-vp DIR] [-o FILE] [-l] \"text\"\n");
+			         "Usage: wintalker [-v N] [-r WPM] [-vp DIR] [-o FILE] [-22k] [-l] \"text\"\n");
 			return 1;
 			}
 		}
@@ -149,10 +161,12 @@ int main (int argc, char *argv[])
 	if (!text)
 		{
 		fprintf (stderr,
-		         "Usage: wintalker [-v NAME|N] [-vp DIR] [-o FILE] [-l] \"text to speak\"\n"
+		         "Usage: wintalker [-v NAME|N] [-r WPM] [-vp DIR] [-o FILE] [-22k] [-l] \"text to speak\"\n"
 		         "  -v NAME  voice name or index 0-%d (default 0 = Fred)\n"
+		         "  -r WPM   speaking rate, 40 to 960 words a minute (default: the voice's own)\n"
 		         "  -vp DIR  load a MacinTalk 3 voice pack directory\n"
 		         "  -o FILE  output WAV file  (default: output.wav)\n"
+		         "  -22k     write 22 050 Hz, each sample twice, and not the native 11 025 Hz\n"
 		         "  -l       list voices\n",
 		         NUM_VOICES - 1);
 		return 1;
@@ -192,6 +206,10 @@ int main (int argc, char *argv[])
 		printf ("Speaking with voice '%s': %s\n", voiceNames[voiceIdx], text);
 		}
 
+	if (rate > 0)
+		(*(gInstanceStorage->funcList->e_SetSpeechRate_FUNC))
+		    (gInstanceStorage->ChannelGlobals, (long) rate << 16);
+
 	err = _SpeakBuffer (gInstanceStorage, (Ptr)text, (long)strlen (text), 0);
 	if (err != noErr)
 		{
@@ -210,9 +228,10 @@ int main (int argc, char *argv[])
 		return 1;
 		}
 
-	printf ("Written to %s  (%ld samples, %.2f s)\n",
+	printf ("Written to %s  (%ld samples at %d Hz, %.2f s)\n",
 	        outFile,
-	        gInstanceStorage->outputLen,
+	        gWav22k ? gInstanceStorage->outputLen : gInstanceStorage->outputLen / 2,
+	        gWav22k ? 22050 : 11025,
 	        (double) gInstanceStorage->outputLen / 22050.0);
 
 	/* Clean up */

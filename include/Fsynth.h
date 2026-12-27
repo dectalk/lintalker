@@ -370,6 +370,14 @@ struct formantVar
 	Frame			frameBuf1;
 	Frame			frameBuf2;
 	short			curFrameBuf;		// Set to kFrame1 or kFrame2
+	Frame			rs_A, rs_B;			// the speed split: the frames read between
+	long			rs_t;				// and how far from rs_A to rs_B, 16.16
+	short			rs_have;			// rs_A and rs_B are made: 2 when rs_A has not been played yet
+	short			rs_end;				// rs_B is the last frame there is
+	long			rs_pow[8];			// SoftVoice, faster: the frames passed, their amplitudes squared
+	short			rs_pown;			// and how many
+	short			rs_edge;			// a passed frame's phoneme edge and marker, still to give
+	long			rs_mark;
 
 	//---------------------------
 	// Buzz data
