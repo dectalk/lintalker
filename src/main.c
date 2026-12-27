@@ -89,6 +89,7 @@ static const char *voiceNames[] =
 int main (int argc, char *argv[])
 {
 	int         voiceIdx   = 0;
+	int         rate       = 0;        /* -r WPM: the speaking rate, 0 for the voice's own */
 	const char *outFile    = "output.wav";
 	const char *text       = NULL;
 	const char *voicePackDir = NULL;   /* -vp DIR: load a voice pack instead */
@@ -132,6 +133,10 @@ int main (int argc, char *argv[])
 			{
 			voicePackDir = argv[++i];
 			}
+		else if (strcmp (argv[i], "-r") == 0 && i + 1 < argc)
+			{
+			rate = atoi (argv[++i]);
+			}
 		else if (strcmp (argv[i], "-22k") == 0)
 			{
 			gWav22k = 1;
@@ -148,7 +153,7 @@ int main (int argc, char *argv[])
 			{
 			fprintf (stderr, "Unknown option: %s\n", argv[i]);
 			fprintf (stderr,
-			         "Usage: wintalker [-v N] [-vp DIR] [-o FILE] [-22k] [-l] \"text\"\n");
+			         "Usage: wintalker [-v N] [-r WPM] [-vp DIR] [-o FILE] [-22k] [-l] \"text\"\n");
 			return 1;
 			}
 		}
@@ -156,8 +161,9 @@ int main (int argc, char *argv[])
 	if (!text)
 		{
 		fprintf (stderr,
-		         "Usage: wintalker [-v NAME|N] [-vp DIR] [-o FILE] [-22k] [-l] \"text to speak\"\n"
+		         "Usage: wintalker [-v NAME|N] [-r WPM] [-vp DIR] [-o FILE] [-22k] [-l] \"text to speak\"\n"
 		         "  -v NAME  voice name or index 0-%d (default 0 = Fred)\n"
+		         "  -r WPM   speaking rate, 40 to 960 words a minute (default: the voice's own)\n"
 		         "  -vp DIR  load a MacinTalk 3 voice pack directory\n"
 		         "  -o FILE  output WAV file  (default: output.wav)\n"
 		         "  -22k     write 22 050 Hz, each sample twice, and not the native 11 025 Hz\n"
@@ -199,6 +205,10 @@ int main (int argc, char *argv[])
 			}
 		printf ("Speaking with voice '%s': %s\n", voiceNames[voiceIdx], text);
 		}
+
+	if (rate > 0)
+		(*(gInstanceStorage->funcList->e_SetSpeechRate_FUNC))
+		    (gInstanceStorage->ChannelGlobals, (long) rate << 16);
 
 	err = _SpeakBuffer (gInstanceStorage, (Ptr)text, (long)strlen (text), 0);
 	if (err != noErr)

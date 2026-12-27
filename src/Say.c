@@ -68,12 +68,204 @@ void SetNextBuffer (voiceVarPtr vv)
 
 
 
+/*
+ * The speed split (Init_Rate_Params): outside kRateFloor..kRateCeiling the engine makes
+ * its frames as it would at the nearer of those, and they are read faster or slower than
+ * one a 5 ms, SoftVoice's way.  A frame is still 5 ms of sound, and the engine makes the
+ * next one only as often as the rate asks; each 5 ms is read at a fraction of the way
+ * from the frame to the next, and the engine makes one frame ahead to have the next.
+ * Formants and bandwidths go straight across; the pitch too where both frames have a
+ * voice, and otherwise it is the nearer frame's; an amplitude goes across where both
+ * frames have it, and otherwise it is the nearer frame's, so that a burst or the start
+ * of a hiss begins and ends where it did and does not fade across the gap.  Faster, the
+ * frames passed over are not lost: each amplitude is the power mean of the frames passed
+ * since the last 5 ms, and their markers and phoneme edges go with the next.  A marker or
+ * the edge of a phoneme is given once.
+ */
+static short rs_mix (short a, short b, long t)
+{
+	return (short) (a + (((long) (b - a) * t) >> 16));
+}
+
+static short rs_amp (short a, short b, long t)
+{
+	if (a > 0 && b > 0)
+		return rs_mix (a, b, t);
+	return t < 0x8000 ? a : b;
+}
+
+static short *rs_ampField (FramePtr f, short i)
+{
+	switch (i)
+		{
+		case 0: return &f->Av;
+		case 1: return &f->Af;
+		case 2: return &f->a2;
+		case 3: return &f->a3;
+		case 4: return &f->a4;
+		case 5: return &f->a5;
+		case 6: return &f->a6;
+		default: return &f->AB;
+		}
+}
+
+static void rs_between (FramePtr out, const Frame *a, const Frame *b, long t, short first)
+{
+	short	i;
+
+	*out = t < 0x8000 ? *a : *b;
+	out->f1  = rs_mix (a->f1,  b->f1,  t);
+	out->f2  = rs_mix (a->f2,  b->f2,  t);
+	out->f3  = rs_mix (a->f3,  b->f3,  t);
+	out->FNZ = rs_mix (a->FNZ, b->FNZ, t);
+	out->bw1 = rs_mix (a->bw1, b->bw1, t);
+	out->bw2 = rs_mix (a->bw2, b->bw2, t);
+	out->bw3 = rs_mix (a->bw3, b->bw3, t);
+	out->f0  = (a->f0 > 0 && b->f0 > 0) ? rs_mix (a->f0, b->f0, t) : (t < 0x8000 ? a->f0 : b->f0);
+	for (i = 0; i < 8; i++)
+		*rs_ampField (out, i) = rs_amp (*rs_ampField ((FramePtr) a, i), *rs_ampField ((FramePtr) b, i), t);
+	out->phon_Edge = first ? a->phon_Edge : 0;
+	out->marker    = first ? a->marker : 0;
+}
+
+static void rs_passed (formantVarPtr zz, const Frame *f)	/* faster: a frame passed over	*/
+{
+	short	i;
+
+	for (i = 0; i < 8; i++)
+		{
+		long	v = *rs_ampField ((FramePtr) f, i);
+
+		zz->rs_pow[i] += v * v;
+		}
+	zz->rs_pown++;
+	if (f->phon_Edge)
+		zz->rs_edge = f->phon_Edge;
+	if (f->marker)
+		zz->rs_mark = f->marker;
+}
+
+static long rs_isqrt (long x)
+{
+	long	r = 0, b = 1L << 30;
+
+	while (b > x)
+		b >>= 2;
+	while (b)
+		{
+		if (x >= r + b)
+			{
+			x -= r + b;
+			r = (r >> 1) + b;
+			}
+		else
+			r >>= 1;
+		b >>= 2;
+		}
+	return r;
+}
+
+/* One 5 ms of retimed frames; 1 when the last frame has been played out. */
+static short SayFrameSlow (voiceVarPtr vv)
+{
+	formantVarPtr	zz = (formantVarPtr) vv->synthVars;
+	FramePtr		read;
+	Frame			made;
+	short			first;
+
+	read = (zz->curFrameBuf == kFrame1) ? &zz->frameBuf2 : &zz->frameBuf1;	/* as SayFrame reads */
+	if (!zz->rs_have)
+		{
+		zz->rs_A = *read;
+		if (vv->speakState == kSpeakLastFrame)
+			{
+			zz->rs_B = zz->rs_A;
+			zz->rs_end = 1;
+			}
+		else
+			{
+			e_Fill_Next_Frame (vv);
+			read = (zz->curFrameBuf == kFrame1) ? &zz->frameBuf2 : &zz->frameBuf1;
+			zz->rs_B = *read;
+			}
+		zz->rs_have = 2;
+		zz->rs_t = 0;
+		}
+
+	first = (zz->rs_have == 2);				/* rs_A's first 5 ms	*/
+	zz->rs_have = 1;
+	made = *read;
+	rs_between (read, &zz->rs_A, &zz->rs_B, zz->rs_t, first);
+	if (vv->rs_q > (1L << 16) && zz->rs_pown > 0)
+		{
+		short	i;
+
+		rs_passed (zz, &zz->rs_A);
+		for (i = 0; i < 8; i++)
+			*rs_ampField (read, i) = (short) rs_isqrt (zz->rs_pow[i] / zz->rs_pown);
+		if (zz->rs_edge)
+			read->phon_Edge = zz->rs_edge;
+		if (zz->rs_mark)
+			read->marker = zz->rs_mark;
+		}
+	for (first = 0; first < 8; first++)
+		zz->rs_pow[first] = 0;
+	zz->rs_pown = 0;
+	zz->rs_edge = 0;
+	zz->rs_mark = 0;
+	SayFrame (vv);
+	*read = made;
+
+	zz->rs_t += vv->rs_q;
+	while (zz->rs_t >= (1L << 16))
+		{
+		zz->rs_t -= (1L << 16);
+		if (zz->rs_end)
+			return 1;
+		if (vv->rs_q > (1L << 16) && zz->rs_t >= (1L << 16))
+			rs_passed (zz, &zz->rs_B);		/* passed over, not played	*/
+		zz->rs_A = zz->rs_B;
+		zz->rs_have = 2;
+		if (vv->speakState == kSpeakLastFrame)
+			zz->rs_end = 1;
+		else
+			{
+			e_Fill_Next_Frame (vv);
+			read = (zz->curFrameBuf == kFrame1) ? &zz->frameBuf2 : &zz->frameBuf1;
+			zz->rs_B = *read;
+			}
+		}
+	return 0;
+}
+
 void	FillSampBuf (voiceVarPtr vv)
 {
-	
+	formantVarPtr	zz = (formantVarPtr) vv->synthVars;
+
 	vv->waveIndex = 0;
 	for (vv->curSndFrame = 0; vv->curSndFrame < kSampBufGroup; vv->curSndFrame++)
 		{
+		if (vv->rs_q > 0 && vv->rs_q != (1L << 16))
+			{
+			/* retimed: the rate may change from one frame to the next ([[rate]])	*/
+			if (SayFrameSlow (vv))
+				{
+				(*(vv->funcList->_i_Last_Snd_Buffer_FUNC)) (vv);
+				break;
+				}
+			continue;
+			}
+		if (zz->rs_have)
+			{
+			/* no longer retimed: the frame the engine made ahead is the next played	*/
+			zz->rs_have = 0;
+			if (zz->rs_end)
+				{
+				SayFrame (vv);
+				(*(vv->funcList->_i_Last_Snd_Buffer_FUNC)) (vv);
+				break;
+				}
+			}
 		if (vv->speakState == kSpeakLastFrame)
 			{
 			SayFrame (vv);
@@ -87,7 +279,6 @@ void	FillSampBuf (voiceVarPtr vv)
 			}
 		}
 }
-
 
 
 

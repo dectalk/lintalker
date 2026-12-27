@@ -2412,6 +2412,9 @@ void	synth_Start_Talk (voiceVarPtr vv)
 	zz = (formantVarPtr)vv->synthVars;
 	Init_ControlBlocks (zz);
 	zz->curFrameBuf = kFrame1;
+	zz->rs_have = 0;					/* the speed split, slowed (Say.c)	*/
+	zz->rs_end = 0;
+	zz->rs_t = 0;
 	e_Fill_Next_Frame (vv);				/* fill 1st frame	*/
 	InitSay (vv);
 	//Start_The_Speech (vv);

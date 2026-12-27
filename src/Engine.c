@@ -537,7 +537,7 @@ void	e_GetSpeechRate (voiceVarPtr vv, long *info)
 	if (vv->singing)
 		*info = vv->tempo << 16;				/* 0xxx.0000	*/
 	else
-		*info = vv->speech_Rate << 16;				/* 0xxx.0000	*/
+		*info = vv->rate_Asked << 16;				/* 0xxx.0000: as asked, past kRateCeiling too	*/
 }
 
 
