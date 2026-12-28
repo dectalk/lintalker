@@ -68,10 +68,20 @@ EMSCRIPTEN_KEEPALIVE
 int wt_speak (const char *text)
 {
     if (!gInstanceStorage || !text) return -1;
-    return (int) _SpeakBuffer (gInstanceStorage, (Ptr) text, (long) strlen (text), 0);
+    long r = _SpeakBuffer (gInstanceStorage, (Ptr) text, (long) strlen (text), 0);
+    /* The voice is made at 11025 Hz and Say.c writes each sample twice (the point halfway
+       from the one before, then itself): keep the samples as made, at 11025 Hz. */
+    if (gInstanceStorage->outputBuf && gInstanceStorage->outputLen > 0)
+    {
+        long i, n = gInstanceStorage->outputLen / 2;
+        short *b = gInstanceStorage->outputBuf;
+        for (i = 0; i < n; i++) b[i] = b[2 * i + 1];
+        gInstanceStorage->outputLen = n;
+    }
+    return (int) r;
 }
 
-/* Pointer to the synthesised PCM buffer (signed 16-bit, 22050 Hz mono).
+/* Pointer to the synthesised PCM buffer (signed 16-bit, 11025 Hz mono).
  * Valid until the next wt_speak() call. */
 EMSCRIPTEN_KEEPALIVE
 short *wt_get_buffer (void)
@@ -86,6 +96,14 @@ int wt_get_buffer_len (void)
 {
     if (!gInstanceStorage) return 0;
     return (int) gInstanceStorage->outputLen;
+}
+
+/* Sample rate of the PCM buffer.  Builds before this one returned the doubled 22050 Hz
+ * stream and had no wt_sample_rate, so the page plays those at 22050. */
+EMSCRIPTEN_KEEPALIVE
+int wt_sample_rate (void)
+{
+    return 11025;
 }
 
 /* Shut down the engine. */

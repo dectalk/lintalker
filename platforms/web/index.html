@@ -27,6 +27,7 @@
       <option value="15">Pipe Organ</option>
       <option value="16">Cellos</option>
     </select>
+  <label>Rate <input type="number" id="rate" min="20" max="960" step="10" placeholder="voice's own"> words a minute</label>
   <button id="speak" disabled>Speak</button>
 <br>
 <span id="status">Loading engine…</span>
@@ -37,8 +38,9 @@ const status  = document.getElementById('status');
 const speakBtn = document.getElementById('speak');
 const voiceSel = document.getElementById('voice');
 const textArea = document.getElementById('text');
+const rateBox  = document.getElementById('rate');
 
-const SAMPLE_RATE = 22050;
+let SAMPLE_RATE = 11025;     // the rate the voice is made at (Web.c keeps the samples as made)
 let Module = null;
 let audioCtx = null;
 
@@ -48,6 +50,8 @@ function setStatus(msg) {
 
 WinTalker().then(m => {
   Module = m;
+  // an older wintalker.wasm (no wt_sample_rate) still gives the doubled 22050 Hz stream
+  SAMPLE_RATE = Module._wt_sample_rate ? Module._wt_sample_rate() : 22050;
   const err = Module._wt_init();
   if (err !== 0) {
     setStatus('Engine init failed: ' + err);
@@ -72,12 +76,15 @@ speakBtn.addEventListener('click', () => {
   setStatus('Synthesising…');
 
   // Resume AudioContext on first user gesture
-  if (!audioCtx) audioCtx = new AudioContext({ sampleRate: SAMPLE_RATE });
+  if (!audioCtx) audioCtx = new AudioContext();   // the 11025 Hz buffer is resampled to the device's rate
   if (audioCtx.state === 'suspended') audioCtx.resume();
 
   // Synthesis runs synchronously; use setTimeout so the UI repaints first
   setTimeout(() => {
-    const encoded = new TextEncoder().encode(text);
+    // rate 20..960 words a minute; empty = the voice's own
+    const wpm = parseInt(rateBox.value);
+    const said = (wpm >= 20 && wpm <= 960) ? '[[rate ' + wpm + ']] ' + text : text;
+    const encoded = new TextEncoder().encode(said);
     const textPtr = Module._malloc(encoded.length + 1);
     Module.HEAPU8.set(encoded, textPtr);
     Module.HEAPU8[textPtr + encoded.length] = 0;
